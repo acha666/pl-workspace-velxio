@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PinManager } from '../../simulation/PinManager';
 import { createDefaultPinResolver } from '../../simulation/PinResolver';
 import { PartSimulationRegistry } from '../../simulation/parts/PartSimulationRegistry';
 import '../../simulation/parts/ChipParts';
@@ -8,18 +9,7 @@ vi.mock('../../store/useSimulatorStore', () => ({
 }));
 
 function attach(pins: Record<string, number>, digits = 1) {
-  const levels = new Map<number, boolean>();
-  const listeners = new Map<number, Set<(pin: number, state: boolean) => void>>();
-  const pinManager = {
-    onPinChange(pin: number, callback: (pin: number, state: boolean) => void) {
-      const callbacks = listeners.get(pin) ?? new Set();
-      callbacks.add(callback);
-      listeners.set(pin, callbacks);
-      return () => {
-        callbacks.delete(callback);
-      };
-    },
-  };
+  const pinManager = new PinManager();
   const trace = (pin: string) => pins[pin] ?? null;
   // Use the real resolver: even an unwired COM pin returns an object reporting FLOATING.
   const resolve = (pin: string) =>
@@ -31,8 +21,9 @@ function attach(pins: Record<string, number>, digits = 1) {
         boards: [],
         wires: [],
         ownerBoard: null,
-        subscribeArduinoPin: pinManager.onPinChange,
-        readArduinoPin: (number) => levels.get(number) ?? false,
+        ownerBoardVcc: 5,
+        subscribeArduinoPin: (number, callback) => pinManager.onPinChange(number, callback),
+        readArduinoPin: (number) => pinManager.getPinState(number),
       },
       (_id, name) => trace(name),
     );
@@ -48,8 +39,7 @@ function attach(pins: Record<string, number>, digits = 1) {
     element,
     cleanup,
     set(pin: number, level: boolean) {
-      levels.set(pin, level);
-      for (const callback of listeners.get(pin) ?? []) callback(pin, level);
+      pinManager.setPinState(pin, level);
       vi.advanceTimersByTime(10);
     },
   };

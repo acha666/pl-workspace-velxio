@@ -1,0 +1,106 @@
+diff --git a/frontend/src/__tests__/simulation-parts.test.ts b/frontend/src/__tests__/simulation-parts.test.ts
+index 45aa334..af49ab9 100644
+--- a/frontend/src/__tests__/simulation-parts.test.ts
++++ b/frontend/src/__tests__/simulation-parts.test.ts
+@@ -63,6 +63,8 @@ function makeADC() {
+ function makeSimulator(adc?: ReturnType<typeof makeADC> | null) {
+   const pinManager = {
+     onPinChange: vi.fn().mockReturnValue(() => {}),
++    onPadChange: vi.fn().mockReturnValue(() => {}),
++    isPullUpOnly: vi.fn().mockReturnValue(false),
+     onPwmChange: vi.fn().mockReturnValue(() => {}),
+     getPwmValue: vi.fn().mockReturnValue(0),
+     updatePwm: vi.fn(),
+diff --git a/frontend/src/simulation/PinManager.ts b/frontend/src/simulation/PinManager.ts
+index 5b592b3..8f6d99a 100644
+--- a/frontend/src/simulation/PinManager.ts
++++ b/frontend/src/simulation/PinManager.ts
+@@ -69,6 +69,14 @@ export class PinManager {
+     return this.pads.get(pin);
+   }
+ 
++  /** Whether the pad is released with only its pull-up on, as after
++   *  digitalWrite(HIGH) without pinMode(OUTPUT). It reads HIGH but drives
++   *  nothing, so indicators wired to it stay dark. */
++  isPullUpOnly(pin: number): boolean {
++    const pad = this.pads.get(pin);
++    return pad.drive === 'z' && pad.pull === 1;
++  }
++
+   /**
+    * SIMULATOR -> listeners. Report what the guest did to a pad. Fires only on
+    * a real change of drive or pull. Does NOT touch `pinStates` or fire
+diff --git a/frontend/src/simulation/parts/BasicParts.ts b/frontend/src/simulation/parts/BasicParts.ts
+index fd95dbe..35bed9e 100644
+--- a/frontend/src/simulation/parts/BasicParts.ts
++++ b/frontend/src/simulation/parts/BasicParts.ts
+@@ -245,11 +245,14 @@ PartSimulationRegistry.register('led', {
+     // part re-attaches (a fresh Run / reset re-arms it).
+     let burnt = false;
+     const HOLD_MS = 500;
++    const ledPin = getArduinoPinHelper('A');
++    const anodeUndriven = () =>
++      ledPin !== null && ledPin >= 0 && pinManager.isPullUpOnly(ledPin);
+ 
+     const update = () => {
+       // A burnt-out LED stays dark for the rest of the run, no matter what
+-      // the solver reports next.
+-      if (burnt) {
++      // the solver reports next. So does one fed only by an input's pull-up.
++      if (burnt || anodeUndriven()) {
+         el.value = false;
+         el.brightness = 0;
+         return;
+@@ -393,6 +396,9 @@ PartSimulationRegistry.register('led', {
+         update();
+     });
+     unsubs.push(unsubElectrical);
++    if (ledPin !== null && ledPin >= 0) {
++      unsubs.push(pinManager.onPadChange(ledPin, () => update()));
++    }
+ 
+     // Initial paint — SPICE may already have a solved current for this LED
+     // (e.g. when the component is added to an already-solved circuit).
+diff --git a/frontend/src/simulation/parts/ChipParts.ts b/frontend/src/simulation/parts/ChipParts.ts
+index c14c7fd..b2f5ed5 100644
+--- a/frontend/src/simulation/parts/ChipParts.ts
++++ b/frontend/src/simulation/parts/ChipParts.ts
+@@ -419,24 +419,27 @@ PartSimulationRegistry.register('7segment', {
+       for (let d = 0; d < s.digits; d++) s.digitEnabled[d] = true;
+     }
+ 
+-    // Subscribe to A-G + DP segment pins.
++    // Subscribe to A-G + DP segment pins. A segment on a pin that is only
++    // pulled up, not driven, stays dark.
+     for (let i = 0; i < SEGMENT_NAMES.length; i++) {
+       const seg = SEGMENT_NAMES[i];
++      const segPin = getArduinoPinHelper(seg);
++      const driven = (high: boolean) =>
++        high && !(segPin !== null && segPin >= 0 && pinManager.isPullUpOnly(segPin));
+       if (useResolver) {
+         const resolver = getPinResolver!(seg);
+         if (!resolver) continue;
+-        handle7SegSegment(element, i, resolver.getCurrentState() === 'HIGH');
+-        unsubscribers.push(
+-          resolver.onChange((state) => {
+-            handle7SegSegment(element, i, state === 'HIGH');
+-          }),
+-        );
++        const show = () => handle7SegSegment(element, i, driven(resolver.getCurrentState() === 'HIGH'));
++        show();
++        unsubscribers.push(resolver.onChange(show));
++        if (segPin !== null && segPin >= 0) {
++          unsubscribers.push(pinManager.onPadChange(segPin, show));
++        }
+       } else {
+-        const arduinoPin = getArduinoPinHelper(seg);
+-        if (arduinoPin === null) continue;
++        if (segPin === null) continue;
+         unsubscribers.push(
+-          pinManager.onPinChange(arduinoPin, (_: number, state: boolean) => {
+-            handle7SegSegment(element, i, state);
++          pinManager.onPinChange(segPin, (_: number, state: boolean) => {
++            handle7SegSegment(element, i, driven(state));
+           }),
+         );
+       }
