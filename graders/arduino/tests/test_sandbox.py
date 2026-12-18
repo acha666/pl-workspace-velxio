@@ -90,7 +90,8 @@ def test_limits_reach_the_tool(tmp_path: Path) -> None:
 def _gone(pid: int) -> bool:
     try:
         state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
+        # A process reaped between opening and reading its stat is gone too.
         return True
     return state == "Z"
 
