@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 3.0.2 — 2026-12-18
+
+Only the workspace image changes; the grader is the same as in 3.0.1.
 
 ### Workspace
 

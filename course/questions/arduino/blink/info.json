@@ -6,7 +6,7 @@
   "gradingMethod": "Manual",
   "showCorrectAnswer": false,
   "workspaceOptions": {
-    "image": "acha666/pl-workspace-velxio:arduino-workspace-3.0.1",
+    "image": "acha666/pl-workspace-velxio:arduino-workspace-3.0.2",
     "enableNetworking": false,
     "gradedFiles": ["project.vlx"]
   },
