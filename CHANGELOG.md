@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Workspace
+
+- A new workspace no longer sometimes fails with "Could not load project.vlx" (502): the page opens only once the backend is ready.
+- An edit made just before closing the tab is saved, as long as the project is at most 60 KiB.
+
 ## 3.0.1 — 2026-12-18
 
 Only the workspace image changes; the grader is the same as in 3.0.0.

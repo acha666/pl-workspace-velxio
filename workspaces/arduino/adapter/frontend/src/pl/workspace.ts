@@ -28,14 +28,20 @@ export function workspaceHasConflict(): boolean {
   return saver?.conflict ?? false;
 }
 
+/** Browsers refuse keepalive bodies over 64 KiB in total; leave headroom. */
+export const KEEPALIVE_LIMIT = 60 * 1024;
+
 async function request<T>(method: 'GET' | 'PUT', body?: unknown): Promise<T> {
+  const json = body === undefined ? undefined : JSON.stringify(body);
   const response = await fetch(`${getApiBase()}/pl-workspace`, {
     method,
     credentials: 'same-origin',
     cache: 'no-store',
     signal: AbortSignal.timeout(30_000),
     headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: json,
+    // A save started as the tab closes must outlive the page.
+    keepalive: json !== undefined && new TextEncoder().encode(json).length <= KEEPALIVE_LIMIT,
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {

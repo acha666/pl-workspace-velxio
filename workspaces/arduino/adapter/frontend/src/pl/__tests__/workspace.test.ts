@@ -87,8 +87,20 @@ describe('workspace lifecycle', () => {
     const [, blur] = vi.mocked(window.addEventListener).mock.calls.find(([type]) => type === 'blur')!;
     (blur as () => void)();
     expect(fetchMock.mock.calls.map(([, options]) => options?.method)).toEqual(['GET', 'PUT']);
+    // Closing the tab must not cancel the save.
+    expect(fetchMock.mock.calls[1][1]?.keepalive).toBe(true);
     await workspace.flushWorkspace();
     expect(workspace.workspaceState().lastSavedAt).not.toBeNull();
+  });
+
+  it('saves a project too large for keepalive with an ordinary request', async () => {
+    const workspace = await import('../workspace');
+    await workspace.initializeWorkspace();
+    const content = 'é'.repeat(workspace.KEEPALIVE_LIMIT / 2);
+    stores.project = { ...stores.project, fileGroups: { uno: [{ name: 'sketch.ino', content }] } };
+    stores.changed();
+    await workspace.flushWorkspace();
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PUT', keepalive: false });
   });
 
   it('saves an edit made while checking the remote revision before continuing', async () => {
